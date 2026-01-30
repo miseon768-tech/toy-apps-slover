@@ -3,27 +3,33 @@ import collections
 
 from ortools.sat.python import cp_model
 
-
+# 스텝1 : 데이터 평탄화
 def flatten_data(data):
     rows = []
     task_count = 0
-    for sj in data['scenarioJobs']:
-        scenario_job_id = sj["id"]
-        job = sj["job"]
-        job_id = job["id"]
-        for task in job["tasks"]:
-            task_count += 1
-            task_id = task["id"]
-            tool_id = task["tool"]["id"] if task["tool"] else None
-            # print(tool_id)
-            seq = task["seq"]
-            duration = task["duration"]
+    # print(data['scenarioJobs'])  # 스케쥴링 대상 작업들 출력
+    for sj in data['scenarioJobs']: # 스케쥴링 대상 작업들 순회
+        scenario_job_id = sj["id"] # 시나리오 작업 아이디
+        job = sj["job"] # 작업 정보
+        job_id = job["id"] # 작업 아이디
 
+        # print(job_id) # 작업 아이디 출력
+        for task in job["tasks"]: # 작업의 태스크들 순회
+            task_count += 1 # 태스크 카운트 증가
+            task_id = task["id"] # 태스크 아이디
+            tool_id = task["tool"]["id"] if task["tool"] else None # 태스크에 사용되는 도구 아이디
+
+            # print(tool_id) # 도구 아이디 출력
+            seq = task["seq"] # 태스크 순서
+            duration = task["duration"] # 태스크 소요 시간
+
+            # 평탄화된 데이터로 변환 및 추가
             rows.append({"id": scenario_job_id, "job_id": job_id, "task_id": task_id,
                          "tool_id": tool_id, "seq": seq, "duration": duration})
-    rows.sort(key=lambda r: (r["job_id"], r["seq"]))
-    print(f"flatten task count = {task_count}")
-    return rows
+    # 기능 : 정렬
+    rows.sort(key=lambda r: (r["job_id"], r["seq"])) # 작업 아이디와 태스크 순서로 정렬
+    print(f"flatten task count = {task_count}") # 평탄화된 태스크 카운트 출력
+    return rows # 평탄화된 데이터 반환
 
 
 # 스텝2-1, 작업으로 태스크 구룹화
@@ -35,7 +41,7 @@ def group_by_job(rows):
     return jobs
 
 
-# 스텝2-2, 작업으로 태스크 구룹화
+
 def group_by_tool(rows):
     tools = collections.defaultdict(list)
     for row in rows:
@@ -92,19 +98,23 @@ def solve_job_schedule(data: dict):
         # print(tool_id)
         model.add_no_overlap(intervals)
 
-    # 목적함수
+    # 목적함수 뜻 : 전체 작업이 끝나는 시간을 최소화 해달라
     makespan = model.new_int_var(0, horizon, "makespan")
     model.add_max_equality(makespan, all_end)
     model.minimize(makespan)
 
+    # 해결
     solver = cp_model.CpSolver()
     status = solver.solve(model)
 
+    # 결과 출력
     print(solver.status_name(status))
     print(horizon, solver.value(makespan))
 
+    # 결과 포맷팅
     timeline = []
     timeline_count = 0
+    # print(var_map)
     for (job_id, task_id), (s_var, e_var, duration, tool_id) in var_map.items():
         timeline.append({"job_id": job_id, "task_id": task_id, "tool_id": tool_id, "start": solver.value(s_var),
                          "end": solver.value(e_var)})
@@ -115,81 +125,3 @@ def solve_job_schedule(data: dict):
 
     return response
 
-
-if __name__ == '__main__':
-    data = {'id': '2e96d1f9', 'description': '테스트 시뮬레이팅 시나리오', 'done': False, 'createdAt': '2026-01-13T15:39:48',
-            'scenarioJobs': [{'id': 7,
-                              'job': {'id': 'JB_BREAD_WHOLE', 'name': '통밀 식빵 제조', 'description': '통밀 반죽을 사용하는 식빵 생산 공정',
-                                      'active': True, 'tasks': [
-                                      {'id': 'TSK_BW_BAKE', 'seq': 5, 'name': '굽기', 'description': '데크 오븐에서 굽기',
-                                       'tool': {'id': 'OVEN_DECK', 'name': '데크 오븐', 'description': '빵을 굽는 기본 오븐'},
-                                       'duration': 3},
-                                      {'id': 'TSK_BW_COOL', 'seq': 6, 'name': '식힘', 'description': '식힘 랙에서 냉각',
-                                       'tool': {'id': 'COOKING_RACK', 'name': '식힘 랙', 'description': '구운 빵 냉각용 작업 공간'},
-                                       'duration': 2},
-                                      {'id': 'TSK_BW_MIX', 'seq': 1, 'name': '반죽', 'description': '스파이럴 반죽기로 통밀 반죽 혼합',
-                                       'tool': {'id': 'MIXER_SPIRAL', 'name': '스파이럴 반죽기',
-                                                'description': '대량 빵 반죽용 반죽기'}, 'duration': 3},
-                                      {'id': 'TSK_BW_PACK', 'seq': 7, 'name': '포장', 'description': '완제품 포장',
-                                       'tool': {'id': 'PACK_TABLE', 'name': '포장 작업대', 'description': '완제품 수작업 포장 설비'},
-                                       'duration': 1}, {'id': 'TSK_BW_PROOF1', 'seq': 2, 'name': '1차 발효',
-                                                        'description': '발효기에서 1차 발효(통밀, 시뮬용 과장 시간)',
-                                                        'tool': {'id': 'PROOFER', 'name': '발효기',
-                                                                 'description': '반죽 발효용 온습도 제어 설비'}, 'duration': 7},
-                                      {'id': 'TSK_BW_PROOF2', 'seq': 4, 'name': '2차 발효',
-                                       'description': '발효기에서 2차 발효(통밀, 시뮬용 과장 시간)',
-                                       'tool': {'id': 'PROOFER', 'name': '발효기', 'description': '반죽 발효용 온습도 제어 설비'},
-                                       'duration': 6}, {'id': 'TSK_BW_SHAPE', 'seq': 3, 'name': '분할/성형',
-                                                        'description': '통밀 반죽 분할 및 성형/팬닝',
-                                                        'tool': {'id': 'PACK_TABLE', 'name': '포장 작업대',
-                                                                 'description': '완제품 수작업 포장 설비'}, 'duration': 2}]}},
-                             {'id': 8,
-                              'job': {'id': 'JB_BREAD_BASIC', 'name': '기본 식빵 제조', 'description': '일반 식빵 생산을 위한 표준 공정',
-                                      'active': True, 'tasks': [
-                                      {'id': 'TSK_BB_BAKE', 'seq': 5, 'name': '굽기', 'description': '데크 오븐에서 굽기',
-                                       'tool': {'id': 'OVEN_DECK', 'name': '데크 오븐', 'description': '빵을 굽는 기본 오븐'},
-                                       'duration': 3},
-                                      {'id': 'TSK_BB_COOL', 'seq': 6, 'name': '식힘', 'description': '식힘 랙에서 냉각',
-                                       'tool': {'id': 'COOKING_RACK', 'name': '식힘 랙', 'description': '구운 빵 냉각용 작업 공간'},
-                                       'duration': 2},
-                                      {'id': 'TSK_BB_MIX', 'seq': 1, 'name': '반죽', 'description': '스파이럴 반죽기로 반죽 혼합',
-                                       'tool': {'id': 'MIXER_SPIRAL', 'name': '스파이럴 반죽기',
-                                                'description': '대량 빵 반죽용 반죽기'}, 'duration': 2},
-                                      {'id': 'TSK_BB_PACK', 'seq': 7, 'name': '포장', 'description': '완제품 포장',
-                                       'tool': {'id': 'PACK_TABLE', 'name': '포장 작업대', 'description': '완제품 수작업 포장 설비'},
-                                       'duration': 1},
-                                      {'id': 'TSK_BB_PROOF1', 'seq': 2, 'name': '1차 발효', 'description': '발효기에서 1차 발효',
-                                       'tool': {'id': 'PROOFER', 'name': '발효기', 'description': '반죽 발효용 온습도 제어 설비'},
-                                       'duration': 6},
-                                      {'id': 'TSK_BB_PROOF2', 'seq': 4, 'name': '2차 발효', 'description': '발효기에서 2차 발효',
-                                       'tool': {'id': 'PROOFER', 'name': '발효기', 'description': '반죽 발효용 온습도 제어 설비'},
-                                       'duration': 5},
-                                      {'id': 'TSK_BB_SHAPE', 'seq': 3, 'name': '분할/성형', 'description': '반죽 분할 및 성형/팬닝',
-                                       'tool': {'id': 'PACK_TABLE', 'name': '포장 작업대', 'description': '완제품 수작업 포장 설비'},
-                                       'duration': 2}]}}, {'id': 9, 'job': {'id': 'JB_CAKE_CREAM', 'name': '크림 케이크 제조',
-                                                                            'description': '생크림 데코레이션이 포함된 케이크 공정',
-                                                                            'active': True, 'tasks': [
-                        {'id': 'TSK_CC_ASSEMBLE', 'seq': 6, 'name': '조립/아이싱', 'description': '시트 슬라이스/충전 및 아이싱',
-                         'tool': {'id': 'PACK_TABLE', 'name': '포장 작업대', 'description': '완제품 수작업 포장 설비'}, 'duration': 4},
-                        {'id': 'TSK_CC_BAKE', 'seq': 3, 'name': '굽기', 'description': '컨벡션 오븐에서 굽기',
-                         'tool': {'id': 'OVEN_CONVENTION', 'name': '컨벡션 오븐', 'description': '쿠키,소량 제품 굽기용 오븐'},
-                         'duration': 3}, {'id': 'TSK_CC_COOL', 'seq': 4, 'name': '식힘', 'description': '식힘 랙에서 냉각',
-                                          'tool': {'id': 'COOKING_RACK', 'name': '식힘 랙',
-                                                   'description': '구운 빵 냉각용 작업 공간'}, 'duration': 3},
-                        {'id': 'TSK_CC_CREAM', 'seq': 5, 'name': '크림 휘핑', 'description': '플래너터리 믹서로 생크림 휘핑',
-                         'tool': {'id': 'MIXER_PLANETRAY', 'name': '플래너터리 믹서', 'description': '소량 반죽 및 크림 혼합용'},
-                         'duration': 2}, {'id': 'TSK_CC_DECOR', 'seq': 7, 'name': '데코레이션', 'description': '데코레이션 마감',
-                                          'tool': {'id': 'PACK_TABLE', 'name': '포장 작업대',
-                                                   'description': '완제품 수작업 포장 설비'}, 'duration': 3},
-                        {'id': 'TSK_CC_MIX', 'seq': 1, 'name': '배터 혼합', 'description': '플래너터리 믹서로 스폰지 배터 혼합',
-                         'tool': {'id': 'MIXER_PLANETRAY', 'name': '플래너터리 믹서', 'description': '소량 반죽 및 크림 혼합용'},
-                         'duration': 2}, {'id': 'TSK_CC_PACK', 'seq': 9, 'name': '포장', 'description': '완제품 포장',
-                                          'tool': {'id': 'PACK_TABLE', 'name': '포장 작업대',
-                                                   'description': '완제품 수작업 포장 설비'}, 'duration': 1},
-                        {'id': 'TSK_CC_PAN', 'seq': 2, 'name': '팬닝', 'description': '팬 준비 및 배터 붓기',
-                         'tool': {'id': 'PACK_TABLE', 'name': '포장 작업대', 'description': '완제품 수작업 포장 설비'}, 'duration': 1},
-                        {'id': 'TSK_CC_SET', 'seq': 8, 'name': '세팅(대기)', 'description': '형태 안정화 대기(설비 점유 없음)',
-                         'tool': None, 'duration': 4}]}}]}
-
-    r = solve_job_schedule(data)
-    # print(r)
